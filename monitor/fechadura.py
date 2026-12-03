@@ -19,7 +19,14 @@ import random
 import threading
 import time
 import tkinter as tk
+import math
+from array import array
 from tkinter import messagebox
+
+try:
+    import pygame
+except ImportError:
+    pygame = None
 
 try:
     import serial
@@ -90,6 +97,13 @@ class FechaduraMario:
         self.cor_mensagem = CORES["texto"]
         self.animacao = 0
         self.fechado = False
+        self.audio_disponivel = False
+        if pygame is not None:
+            try:
+                pygame.mixer.init(frequency=22050, size=-16, channels=1)
+                self.audio_disponivel = True
+            except Exception:
+                self.audio_disponivel = False
 
         self._montar_janela()
         self._desenhar()
@@ -402,6 +416,43 @@ class FechaduraMario:
         if not self.fechado:
             self.root.after(80, self._processar_fila)
 
+    def _tocar_vinheta(self):
+        """Toca uma vinheta 8-bit original ao concluir a senha."""
+        if not self.audio_disponivel:
+            # Feedback mínimo caso pygame/áudio não esteja disponível.
+            try:
+                self.root.bell()
+            except tk.TclError:
+                pass
+            return
+
+        # Melodia original curta, em estilo de videogame retrô.
+        notas = [659, 784, 988, 1319, 1047, 1319]
+        duracao_nota = 0.115
+        taxa = 22050
+        amostras = array("h")
+
+        for frequencia in notas:
+            quantidade = int(taxa * duracao_nota)
+            for i in range(quantidade):
+                t = i / taxa
+                envelope = min(1.0, i / 180, (quantidade - i) / 350)
+                # Onda quadrada para um timbre simples de 8 bits.
+                valor = 1.0 if math.sin(2 * math.pi * frequencia * t) >= 0 else -1.0
+                amostras.append(int(10500 * valor * max(0.0, envelope)))
+
+            # Pequena pausa entre as notas.
+            amostras.extend(array("h", [0] * int(taxa * 0.025)))
+
+        try:
+            som = pygame.mixer.Sound(buffer=amostras.tobytes())
+            som.play()
+        except Exception:
+            try:
+                self.root.bell()
+            except tk.TclError:
+                pass
+
     # -----------------------------------------------------------------------
     # LOGICA DA SENHA
     # -----------------------------------------------------------------------
@@ -463,6 +514,7 @@ class FechaduraMario:
         self.mensagem = "MOEDA EXTRA! A fechadura foi desbloqueada!"
         self.cor_mensagem = CORES["verde_escuro"]
         self._desenhar()
+        self._tocar_vinheta()
 
         if self.demo:
             self.status = "DEMO: aqui o ESP32 receberia o comando B."
