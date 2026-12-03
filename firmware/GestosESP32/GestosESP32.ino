@@ -1,0 +1,237 @@
+
+#include <Arduino.h>
+#include <math.h>
+#include "extrator_features.h"
+#include "gestos_nn.h"
+
+// ============================================================
+// SENSORES HC-SR04
+// ============================================================
+
+#define TRIG1 5
+#define ECHO1 18
+
+#define TRIG2 6
+#define ECHO2 7
+
+#define DIST_MIN_CM 2.0f
+#define DIST_MAX_CM 20.0f
+
+#define TIMEOUT_US 4000UL
+
+#define PERIODO_MS 70
+#define INTERVALO_SENSORES_MS 30
+
+// ============================================================
+// JANELA DE AQUISICAO
+// ============================================================
+
+#define JANELA_MS 3000
+
+LeituraSensor buffer[EF_MAX_AMOSTRAS];
+
+int nLeituras = 0;
+
+uint32_t inicioJanela = 0;
+bool janelaIniciada = false;
+
+// ============================================================
+// LEITURA DOS SENSORES
+// ============================================================
+
+float lerDistancia(int trigPin, int echoPin) {
+
+    digitalWrite(trigPin, LOW);
+    delayMicroseconds(2);
+
+    digitalWrite(trigPin, HIGH);
+    delayMicroseconds(10);
+
+    digitalWrite(trigPin, LOW);
+
+    unsigned long duracao =
+        pulseIn(echoPin, HIGH, TIMEOUT_US);
+
+    if (duracao == 0) {
+        return -1;
+    }
+
+    float distancia = duracao / 58.0f;
+
+    if (distancia < DIST_MIN_CM ||
+        distancia > DIST_MAX_CM) {
+        return -1;
+    }
+
+    return distancia;
+}
+
+// ============================================================
+// ENVIO DOS DADOS PARA O MONITOR PYTHON
+// ============================================================
+
+// Formato: D,tempo_ms,d1,d2
+void enviarDados(float tempo, float d1, float d2) {
+
+    Serial.print("D,");
+    Serial.print(tempo, 0);
+    Serial.print(",");
+    Serial.print(d1, 2);
+    Serial.print(",");
+    Serial.println(d2, 2);
+}
+
+// Formato: G,gesto,movimento,margem
+void enviarResultado(
+    const char* gesto,
+    bool movimento,
+    int32_t margem
+) {
+
+    Serial.print("G,");
+    Serial.print(gesto);
+    Serial.print(",");
+    Serial.print(movimento ? 1 : 0);
+    Serial.print(",");
+    Serial.println(margem);
+}
+
+// ============================================================
+// PROCESSAMENTO DA JANELA
+// ============================================================
+
+void processarJanela() {
+
+    float features[EF_N_FEATURES];
+    int8_t entrada[GNN_N_ENTRADA];
+
+    int32_t margem = 0;
+    bool movimento = false;
+
+    bool sucesso = extrairFeatures(
+        buffer,
+        nLeituras,
+        features,
+        &movimento
+    );
+
+    // Se não foi possível extrair as features
+    if (!sucesso) {
+
+        enviarResultado("nenhum", false, 0);
+
+        return;
+    }
+
+    // Quantização das 38 características
+    for (int i = 0; i < GNN_N_ENTRADA; i++) {
+
+        float valor =
+            features[i] * GNN_ENTRADA_ESCALA;
+
+        int32_t quantizado =
+            (int32_t)floorf(valor + 0.5f);
+
+        if (quantizado > 127) quantizado = 127;
+        if (quantizado < -128) quantizado = -128;
+
+        entrada[i] = (int8_t)quantizado;
+    }
+
+    // Classificação pela rede neural
+    int classe = gnn_classificar(entrada, &margem);
+
+    // Envia resultado para o monitor Python
+    enviarResultado(
+        GNN_CLASSES[classe],
+        movimento,
+        margem
+    );
+}
+
+// ============================================================
+// SETUP
+// ============================================================
+
+void setup() {
+
+    Serial.begin(115200);
+
+    pinMode(TRIG1, OUTPUT);
+    pinMode(ECHO1, INPUT);
+
+    pinMode(TRIG2, OUTPUT);
+    pinMode(ECHO2, INPUT);
+
+    digitalWrite(TRIG1, LOW);
+    digitalWrite(TRIG2, LOW);
+
+    delay(1000);
+
+    Serial.println("ESP32-S3 - MONITOR DE GESTOS");
+    Serial.println("Comunicacao serial iniciada.");
+}
+
+// ============================================================
+// LOOP
+// ============================================================
+
+void loop() {
+
+    static uint32_t proxima = millis();
+
+    uint32_t t = millis();
+
+    // Leitura do sensor X
+    float d1 = lerDistancia(TRIG1, ECHO1);
+
+    delay(INTERVALO_SENSORES_MS);
+
+    // Leitura do sensor Y
+    float d2 = lerDistancia(TRIG2, ECHO2);
+
+    // Inicia uma nova janela
+    if (!janelaIniciada) {
+
+        inicioJanela = t;
+        nLeituras = 0;
+        janelaIniciada = true;
+    }
+
+    uint32_t tempoRelativo = t - inicioJanela;
+
+    // Armazena as leituras
+    if (nLeituras < EF_MAX_AMOSTRAS) {
+
+        buffer[nLeituras].tempo_ms = tempoRelativo;
+        buffer[nLeituras].d1 = d1;
+        buffer[nLeituras].d2 = d2;
+
+        nLeituras++;
+    }
+
+    // Envia os dados continuamente para o Python
+    enviarDados(tempoRelativo, d1, d2);
+
+    // Processa a janela após aproximadamente 3 segundos
+    if (tempoRelativo >= JANELA_MS) {
+
+        processarJanela();
+
+        nLeituras = 0;
+        janelaIniciada = false;
+    }
+
+    // Mantém o período de aquisição de 70 ms
+    proxima += PERIODO_MS;
+
+    int32_t resta =
+        (int32_t)(proxima - millis());
+
+    if (resta > 0) {
+        delay(resta);
+    }
+    else {
+        proxima = millis();
+    }
+}
