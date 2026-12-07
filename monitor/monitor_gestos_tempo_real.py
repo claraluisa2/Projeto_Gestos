@@ -72,9 +72,9 @@ COR_OK = "#06d6a0"      # Verde: movimento reconhecido
 COR_NEUTRA = "#9aa0a6"  # Cinza: estado neutro ou sem reconheciment
 
 CORES_GESTOS = {
-    "O": "#4cc9f0",  # Azul
-    "L": "#06d6a0",  # Verde
-    "I": "#ff4d6d",  # Vermelho
+    "O": "#FF00AE",  # Azul
+    "L": "#07f8d8",  # Verde
+    "I": "#efe809",  # Vermelho
 }
 
 # Representa uma leitura inválida nos gráficos.

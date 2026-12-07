@@ -43,7 +43,7 @@ except ImportError:
 # ---------------------------------------------------------------------------
 
 BAUD_PADRAO = 115200
-PORTA_PADRAO = "/dev/ttyACM0"
+PORTA_PADRAO = "COM4"
 
 # A senha gestual fixa do projeto (tupla imutavel: nunca muda durante a execucao).
 SENHA = ("O", "L", "I")
