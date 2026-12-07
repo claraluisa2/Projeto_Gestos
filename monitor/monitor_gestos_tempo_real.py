@@ -69,7 +69,13 @@ INTERVALO_ATUALIZACAO_MS = 50       # Intervalo de atualização da interface (5
 COR_D1 = "#4cc9f0"      # Azul: primeiro sensor
 COR_D2 = "#f72585"      # Rosa: segundo sensor
 COR_OK = "#06d6a0"      # Verde: movimento reconhecido
-COR_NEUTRA = "#9aa0a6"  # Cinza: estado neutro ou sem reconhecimento
+COR_NEUTRA = "#9aa0a6"  # Cinza: estado neutro ou sem reconheciment
+
+CORES_GESTOS = {
+    "O": "#4cc9f0",  # Azul
+    "L": "#06d6a0",  # Verde
+    "I": "#ff4d6d",  # Vermelho
+}
 
 # Representa uma leitura inválida nos gráficos.
 # O Matplotlib ignora valores NaN, evitando desenhar pontos para leituras inválidas.
@@ -608,7 +614,7 @@ def criar_interface(estado):
             reconhecido = s["movimento"] and s["gesto"] != "nenhum"
 
             # Utiliza verde para reconhecimento e cinza para os demais casos.
-            cor = COR_OK if reconhecido else COR_NEUTRA
+            cor = CORES_GESTOS.get(s["gesto"], COR_OK) if reconhecido else COR_NEUTRA
 
             txt_gesto.set_text(s["gesto"])
             txt_gesto.set_color(cor)
