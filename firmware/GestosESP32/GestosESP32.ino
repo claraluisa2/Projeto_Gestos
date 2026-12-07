@@ -27,13 +27,19 @@
 // Na maioria das placas ESP32-S3 N16R8 fica no GPIO 48.
 // Se nao piscar ao ligar, troque para 38.
 #define LED_RGB_PIN 48
+
+// Intensidade global de 0 a 255 (mantem a proporcao exata das cores)
 #define LED_BRILHO 64
 
 void definirLed(uint8_t r, uint8_t g, uint8_t b) {
+    uint8_t rs = (uint16_t)r * LED_BRILHO / 255;
+    uint8_t gs = (uint16_t)g * LED_BRILHO / 255;
+    uint8_t bs = (uint16_t)b * LED_BRILHO / 255;
+
 #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
-    rgbLedWrite(LED_RGB_PIN, r, g, b);
+    rgbLedWrite(LED_RGB_PIN, rs, gs, bs);
 #else
-    neopixelWrite(LED_RGB_PIN, r, g, b);
+    neopixelWrite(LED_RGB_PIN, rs, gs, bs);
 #endif
 }
 
@@ -44,13 +50,13 @@ void atualizarLedPorGesto(const char* gesto, bool movimento) {
     }
 
     if (strcmp(gesto, "O") == 0 || strcmp(gesto, "o") == 0) {
-        definirLed(0, 0, LED_BRILHO);          // O -> Azul
+        definirLed(255, 0, 174);     // O -> #FF00AE (Magenta / Rosa)
     } else if (strcmp(gesto, "L") == 0 || strcmp(gesto, "l") == 0) {
-        definirLed(0, LED_BRILHO, 0);          // L -> Verde
+        definirLed(7, 248, 216);     // L -> #07F8D8 (Ciano / Turquesa)
     } else if (strcmp(gesto, "I") == 0 || strcmp(gesto, "i") == 0) {
-        definirLed(LED_BRILHO, 0, 0);          // I -> Vermelho
+        definirLed(239, 232, 9);     // I -> #EFE809 (Amarelo)
     } else {
-        definirLed(0, 0, 0);                   // nenhum -> Apagado
+        definirLed(0, 0, 0);         // nenhum -> Apagado
     }
 }
 
@@ -139,9 +145,7 @@ void processarJanela() {
     int classe = gnn_classificar(entrada, &margem);
     const char* gesto = GNN_CLASSES[classe];
 
-    // Acende o LED integrado com a cor correspondente ao padrao reconhecido
     atualizarLedPorGesto(gesto, movimento);
-
     enviarResultado(gesto, movimento, margem);
 }
 
@@ -160,11 +164,11 @@ void setup() {
     digitalWrite(TRIG1, LOW);
     digitalWrite(TRIG2, LOW);
 
-    // Teste visual rapido das 3 cores ao ligar a placa
-    definirLed(LED_BRILHO, 0, 0); delay(200); // Vermelho (I)
-    definirLed(0, LED_BRILHO, 0); delay(200); // Verde    (L)
-    definirLed(0, 0, LED_BRILHO); delay(200); // Azul     (O)
-    definirLed(0, 0, 0);          delay(400); // Apaga e inicia
+    // Teste visual das 3 cores dos gestos ao ligar a placa
+    definirLed(255, 0, 174); delay(250); // O (#FF00AE)
+    definirLed(7, 248, 216); delay(250); // L (#07F8D8)
+    definirLed(239, 232, 9); delay(250); // I (#EFE809)
+    definirLed(0, 0, 0);     delay(250); // Apaga e inicia
 
     Serial.println("ESP32-S3 - MONITOR DE GESTOS");
     Serial.println("Comunicacao serial iniciada.");
